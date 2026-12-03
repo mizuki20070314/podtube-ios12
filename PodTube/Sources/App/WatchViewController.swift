@@ -10,7 +10,10 @@ final class WatchContentViewController: FeedViewController {
     private var playlistId: String?
     private(set) var info: WatchInfo?
     private(set) var firstComments: CommentPage?
+    /// The chat of the live stream on screen (nil for other videos): read while the page is open, see `LiveChatSession`.
+    private(set) var liveChat: LiveChatSession?
     var onOpenComments: (() -> Void)?
+    var onOpenLiveChat: (() -> Void)?
     var onSeek: ((Double) -> Void)?
     var onLoaded: ((VideoItem) -> Void)?
 
@@ -49,6 +52,7 @@ final class WatchContentViewController: FeedViewController {
             Router.shared.openChannel(id: c.channelId, name: c.channelName)
         }
         header.onOpenComments = { [weak self] in self?.onOpenComments?() }
+        header.onOpenLiveChat = { [weak self] in self?.onOpenLiveChat?() }
         header.onSeek = { [weak self] s in self?.onSeek?(s) }
         header.onNeedsLayout = { [weak self] in self?.updateHeader() }
         installHeader()
@@ -75,6 +79,7 @@ final class WatchContentViewController: FeedViewController {
         playlistId = pl
         info = nil
         firstComments = nil
+        stopLiveChat()
         clearList()
         detailsScroll?.setContentOffset(.zero, animated: false)
         header.configure(preview: v)
@@ -140,6 +145,16 @@ final class WatchContentViewController: FeedViewController {
         info = w
         header.configure(info: w)
         updateHeader()
+        if w.isLive {
+            // the chat is read while the page is open: the card shows its latest message
+            stopLiveChat()
+            let session = LiveChatSession(videoId: w.videoId)
+            liveChat = session
+            NotificationCenter.default.addObserver(self, selector: #selector(liveChatChanged), name: .liveChatChanged,
+                                                   object: session)
+            session.start()
+            updateLiveChat()
+        }
         if let merged = header.video {
             onLoaded?(merged)
             PlayerManager.shared.updateMetadata(merged)
@@ -170,6 +185,22 @@ final class WatchContentViewController: FeedViewController {
                 self.header.apply(account: state)
             }
         }
+    }
+
+    /// The card of a live stream follows its chat.
+    @objc private func liveChatChanged() { updateLiveChat() }
+
+    private func updateLiveChat() {
+        guard let s = liveChat else { return }
+        header.configure(liveMessage: s.messages.last, status: s.statusText)
+    }
+
+    /// Stops the chat of the stream on screen (the page moves on to another video, or the player is closed).
+    func stopLiveChat() {
+        guard let s = liveChat else { return }
+        NotificationCenter.default.removeObserver(self, name: .liveChatChanged, object: s)
+        s.stop()
+        liveChat = nil
     }
 
     override func play(_ v: VideoItem) {
@@ -277,7 +308,8 @@ final class WatchViewController: UIViewController, UIGestureRecognizerDelegate {
     private let playerHost = UIView()
     private let playerView = PlayerView()
     private let controls = PlayerControlsView()
-    private var comments: CommentsViewController?
+    /// The panel over the content: the comments, or the live chat.
+    private var panel: UIViewController?
 
     private(set) var progress: CGFloat = 0
     private var expandedFrame = CGRect.zero
@@ -328,6 +360,7 @@ final class WatchViewController: UIViewController, UIGestureRecognizerDelegate {
         playerHost.addSubview(controls)
 
         content.onOpenComments = { [weak self] in self?.openComments() }
+        content.onOpenLiveChat = { [weak self] in self?.openLiveChat() }
         content.onSeek = { seconds in PlayerManager.shared.seek(to: seconds) }
         content.onLoaded = { [weak self] v in self?.miniBar.configure(v) }
         miniBar.onPlayPause = { PlayerManager.shared.toggle() }
@@ -372,7 +405,7 @@ final class WatchViewController: UIViewController, UIGestureRecognizerDelegate {
             // The player moved on by itself (autoplay / queue): follow it.
             miniBar.configure(v)
             content.load(video: v, playlistId: pm.playlistId)
-            hideComments()
+            hidePanel()
         }
     }
 
@@ -442,7 +475,7 @@ final class WatchViewController: UIViewController, UIGestureRecognizerDelegate {
         content.view.alpha = max(0, 1 - p * 3)
         commentsHost.frame = content.view.frame
         commentsHost.alpha = content.view.alpha
-        comments?.view.frame = commentsHost.bounds
+        panel?.view.frame = commentsHost.bounds
         miniBar.frame = CGRect(x: 0, y: 0, width: W, height: WatchViewController.miniHeight)
         miniBar.alpha = min(1, max(0, (p - 0.5) * 2))
     }
@@ -455,7 +488,7 @@ final class WatchViewController: UIViewController, UIGestureRecognizerDelegate {
         let wasActive = isActive
         isActive = true
         view.isHidden = false
-        hideComments()
+        hidePanel()
         SubtitleController.shared.clear()
         miniBar.configure(video)
         content.load(video: video, playlistId: playlistId)
@@ -499,6 +532,7 @@ final class WatchViewController: UIViewController, UIGestureRecognizerDelegate {
         PlayerManager.shared.stop()
         SubtitleController.shared.clear()
         isActive = false
+        content.stopLiveChat()
         UIView.animate(withDuration: 0.22, animations: {
             self.view.frame = self.miniFrame.offsetBy(dx: 0, dy: self.miniFrame.height + 80)
         }, completion: { _ in
@@ -571,15 +605,29 @@ final class WatchViewController: UIViewController, UIGestureRecognizerDelegate {
 
     func openComments() {
         guard let info = content.info, let token = info.commentsToken else { return }
-        hideComments()
         let vc = CommentsViewController(token: token, sortTokens: info.commentSortTokens, countText: info.commentCount,
                                         firstPage: content.firstComments)
-        vc.onClose = { [weak self] in self?.hideComments(animated: true) }
+        vc.onClose = { [weak self] in self?.hidePanel(animated: true) }
+        showPanel(vc)
+    }
+
+    /// The chat of the live stream on screen, in the same panel as the comments.
+    func openLiveChat() {
+        guard let session = content.liveChat else { return }
+        let vc = LiveChatViewController(session: session)
+        vc.onClose = { [weak self] in self?.hidePanel(animated: true) }
+        showPanel(vc)
+        session.panelOpen = true
+    }
+
+    /// Shows a panel over the content, sliding up from the bottom as the comments always did.
+    private func showPanel(_ vc: UIViewController) {
+        hidePanel()
         addChild(vc)
         commentsHost.addSubview(vc.view)
         vc.view.frame = commentsHost.bounds
         vc.didMove(toParent: self)
-        comments = vc
+        panel = vc
         commentsHost.isHidden = false
         commentsHost.backgroundColor = Theme.background
         commentsHost.transform = CGAffineTransform(translationX: 0, y: commentsHost.frame.height)
@@ -591,12 +639,25 @@ final class WatchViewController: UIViewController, UIGestureRecognizerDelegate {
     /// CI screenshot helper (see DebugRoutes): the comments panel, opened on the replies of its first comment that has some.
     func openCommentReplies() {
         openComments()
-        comments?.debugOpenFirstReplies()
+        (panel as? CommentsViewController)?.debugOpenFirstReplies()
     }
 
-    private func hideComments(animated: Bool = false) {
-        guard let vc = comments else { return }
-        comments = nil
+    /// CI screenshot helper (see DebugRoutes): the live chat panel, once the chat has messages to show.
+    func openLiveChatWhenReady(attempt: Int = 0) {
+        if let session = content.liveChat, !session.messages.isEmpty {
+            openLiveChat()
+        } else if attempt < 15 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                self?.openLiveChatWhenReady(attempt: attempt + 1)
+            }
+        }
+    }
+
+    /// Takes the panel away (the comments or the live chat), animated when asked.
+    private func hidePanel(animated: Bool = false) {
+        content.liveChat?.panelOpen = false
+        guard let vc = panel else { return }
+        panel = nil
         let finish = {
             vc.willMove(toParent: nil)
             vc.view.removeFromSuperview()
@@ -615,8 +676,8 @@ final class WatchViewController: UIViewController, UIGestureRecognizerDelegate {
 
     /// Back button behaviour: close the comments panel first.
     func handleBack() -> Bool {
-        if comments != nil {
-            hideComments(animated: true)
+        if panel != nil {
+            hidePanel(animated: true)
             return true
         }
         return false

@@ -104,6 +104,8 @@ enum DebugRoutes {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { vc.runForDebug() }
         case "comments": root.debugOpenComments()
         case "replies": root.debugOpenReplies()
+        case "livechat": root.debugOpenLiveChat()
+        case "watchlive": root.debugWatchLive(query: arg)
         case "w": root.debugWatch(arg)
         case "channeltab":
             if let nav = root.currentNav.topViewController as? ChannelViewController { nav.debugSelectTab(Int(arg) ?? 0) }

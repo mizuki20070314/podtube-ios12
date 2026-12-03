@@ -166,6 +166,16 @@ final class RootViewController: UIViewController, UINavigationControllerDelegate
 
     func debugOpenComments() { watch.openComments() }
     func debugOpenReplies() { watch.openCommentReplies() }
+    func debugOpenLiveChat() { watch.openLiveChatWhenReady() }
+    /// CI screenshot helper (see DebugRoutes): plays the first live stream that the search finds.
+    func debugWatchLive(query: String) {
+        var filter = SearchFilter()
+        filter.live = true
+        InnerTube.shared.search(query, filter: filter) { result in
+            guard case .success(let page) = result, let v = page.videos.first(where: { $0.isLive }) else { return }
+            DispatchQueue.main.async { Router.shared.play(v) }
+        }
+    }
     func debugWatch(_ command: String) { watch.debug(command) }
 
     func minimizeWatchIfNeeded() {

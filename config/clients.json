@@ -12,5 +12,8 @@
   "tv_samsung": {
     "clientVersion": "5.20260707",
     "signatureTimestamp": "20760"
+  },
+  "web": {
+    "clientVersion": "2.20251201.01.00"
   }
 }

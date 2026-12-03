@@ -59,6 +59,23 @@ func check(_ url: URL, range: String? = nil, ua: String? = nil) -> String {
 
 func fail(_ e: Error) { print("ERROR:", e) }
 
+/// One line per chat item for `livechat`: its kind, amount and card colours (paid items), badges, author and text.
+func describe(_ m: LiveChatMessage) -> String {
+    func hex(_ c: UInt32?) -> String { return c.map { String(format: "%08X", $0) } ?? "-" }
+    var flags = ""
+    if m.isOwner { flags += " [owner]" }
+    if m.isModerator { flags += " [mod]" }
+    if m.isMember { flags += " [member]" }
+    if m.isVerified { flags += " [verified]" }
+    var paid = ""
+    if m.kind == .superChat || m.kind == .superSticker {
+        paid = " \(m.amount) head=\(hex(m.headerColor)) body=\(hex(m.bodyColor))"
+    }
+    let emoji = m.runs.filter { if case .emoji = $0 { return true } else { return false } }.count
+    let text = m.plainText.prefix(70).replacingOccurrences(of: "\n", with: " ")
+    return "\(m.kind)\(paid)\(flags) \(m.author): \(text) (emoji=\(emoji))"
+}
+
 /// Account commands read a token file ({access_token, refresh_token, expires_at}) named by PT_TOKEN_FILE.
 /// The session has no storage here, so nothing is written back and the file stays valid.
 func signInFromEnvironment() -> Bool {
@@ -153,6 +170,7 @@ case "watch":
     switch wait({ tub.watch(videoId: id, playlistId: pl, $0) }) {
     case .success(let w):
         print("title: \(w.title)")
+        print("live: \(w.isLive)")
         print("views: \(w.views) (\(w.viewsShort)) date: \(w.date) likes: \(w.likeText) (\(w.likeCount ?? -1))")
         print("channel: \(w.channel?.name ?? "-") \(w.channel?.id ?? "-") subs: \(w.channel?.subscribers ?? "-") avatar=\(w.channel?.avatar.isEmpty == false ? "ok" : "-")")
         print("description: \(w.description.prefix(100).replacingOccurrences(of: "\n", with: " "))…")
@@ -160,6 +178,62 @@ case "watch":
         print("autoplay: \(w.autoplay?.title ?? "-")")
         print("queue: \(w.queueTitle) idx=\(w.queueIndex) count=\(w.queue.count)")
         showPage(w.related, limit: 6)
+    case .failure(let e): fail(e)
+    }
+
+case "livechat":
+    // livechat <videoId> [seconds] [all]: the chat of a live stream for `seconds` (default 20), in Top chat or, with `all`,
+    // in Live chat. Polls with the chat panel's interval (LiveChatPolling) and prints each poll with its first messages.
+    let id = args.count > 1 ? args[1] : "coYw-eVU0Ks"
+    let seconds = args.count > 2 ? (Double(args[2]) ?? 20) : 20
+    let mode: LiveChatMode = args.count > 3 && args[3] == "all" ? .all : .top
+    switch wait({ tub.liveChatInfo(videoId: id, $0) }) {
+    case .success(nil):
+        print("no live chat: not live, chat off or a replay")
+    case .success(let tokens?):
+        print("tokens: top=yes all=\(tokens.all == nil ? "no" : "yes") mode=\(mode == .all ? "all" : "top")")
+        guard var token = tokens.token(for: mode) else {
+            print("no token for this mode")
+            break
+        }
+        let started = Date()
+        var polls = 0
+        var messages = 0
+        poll: while Date().timeIntervalSince(started) < seconds {
+            switch wait({ tub.liveChat(token: token, $0) }) {
+            case .success(let page):
+                polls += 1
+                messages += page.messages.count
+                let elapsed = String(format: "%.1f", Date().timeIntervalSince(started))
+                let pause = LiveChatPolling.delay(serverMs: page.timeoutMs, open: true)
+                print("poll \(polls) at \(elapsed)s filter=\(page.filter) messages=\(page.messages.count) removed=\(page.removedIds.count) timeoutMs=\(page.timeoutMs.map { String($0) } ?? "-") next in \(String(format: "%.1f", pause))s")
+                for m in page.messages.prefix(4) { print("  " + describe(m)) }
+                guard let next = page.continuation else {
+                    print("no continuation: the chat has ended")
+                    break poll
+                }
+                token = next
+                Thread.sleep(forTimeInterval: pause)
+            case .failure(let e):
+                fail(e)
+                break poll
+            }
+        }
+        print("summary: polls=\(polls) messages=\(messages) over \(String(format: "%.0f", seconds))s")
+    case .failure(let e): fail(e)
+    }
+
+case "livesearch":
+    // livesearch <query> [count]: the live streams a search finds (ids and titles), to pick a video for `livechat`.
+    let q = args.count > 1 ? args[1] : "live"
+    let count = args.count > 2 ? (Int(args[2]) ?? 10) : 10
+    var filter = SearchFilter()
+    filter.live = true
+    switch wait({ tub.search(q, filter: filter, $0) }) {
+    case .success(let p):
+        let lives = p.videos.filter { $0.isLive }
+        print("live results: \(lives.count) of \(p.videos.count) videos")
+        for v in lives.prefix(count) { print("  \(v.id) \(v.title) | \(v.channelName) | \(v.views)") }
     case .failure(let e): fail(e)
     }
 
@@ -541,7 +615,7 @@ case "history-merge":
     if !passed { exit(1) }
 
 default:
-    print("commands: home | search q [channel|playlist|video|date] [more] | suggest q | watch id [playlist] | comments id | replies id [pages|all] [commentId] | channel id [tabIndex] | playlist id | play id | shorts seed")
+    print("commands: home | search q [channel|playlist|video|date] [more] | suggest q | watch id [playlist] | comments id | replies id [pages|all] [commentId] | channel id [tabIndex] | playlist id | play id | shorts seed | livechat id [seconds] [all] | livesearch q [count]")
     print("home-fresh [rounds] [minFresh]: anonymous Home refreshed repeatedly (seen videos go behind new ones)")
     print("history-merge: offline check of how this app's plays are merged into the account's history (shelf == head of the full screen)")
     print("sign-in: login-test (anonymous: requests a device code and polls once)")

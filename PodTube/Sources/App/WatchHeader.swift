@@ -113,11 +113,19 @@ final class WatchHeaderView: UIView, UITextViewDelegate {
     private var disliked = false
     private var hasComments = false
     private var previewComment: Comment?
+    /// The card shows a preview: a comment, or the latest message of a live chat.
+    private var previewShown = false
+    /// A live stream: the card is its chat (see `configure(liveMessage:status:)`), and there are no comments to open.
+    private var isLive = false
+    /// The picture of the message the live card shows: set once per author, so that it does not blink on every poll.
+    private var liveAvatar = ""
     /// False where the "Up next" row has moved into a heading of the related list (see `UpNextHeaderView`).
     var showsUpNext = true { didSet { if oldValue != showsUpNext { setNeedsLayout() } } }
 
     var onChannel: (() -> Void)?
     var onOpenComments: (() -> Void)?
+    /// The card of a live stream was tapped: its chat panel opens.
+    var onOpenLiveChat: (() -> Void)?
     var onSeek: ((Double) -> Void)?
     var onNeedsLayout: (() -> Void)?
 
@@ -253,6 +261,10 @@ final class WatchHeaderView: UIView, UITextViewDelegate {
         disliked = false
         hasComments = false
         previewComment = nil
+        previewShown = false
+        isLive = false
+        liveAvatar = ""
+        commentsTitle.text = L10n.t("video.comments")
         var ch = ChannelItem(id: v.channelId)
         ch.name = v.channelName
         ch.avatar = v.channelAvatar
@@ -287,8 +299,11 @@ final class WatchHeaderView: UIView, UITextViewDelegate {
                 video = v
             }
         }
-        hasComments = i.commentsToken != nil
-        commentsCount.text = i.commentCount
+        // a live stream has no comments: its chat takes the card, and its viewers count is the line under the title
+        isLive = i.isLive
+        hasComments = i.commentsToken != nil && !i.isLive
+        commentsTitle.text = i.isLive ? L10n.t("livechat.entry") : L10n.t("video.comments")
+        commentsCount.text = i.isLive ? i.views : i.commentCount
         applyChannel()
         refreshActions(likeText: i.likeText)
         if expanded { renderDescription() }
@@ -297,6 +312,7 @@ final class WatchHeaderView: UIView, UITextViewDelegate {
 
     func configure(previewComment c: Comment?) {
         previewComment = c
+        previewShown = c != nil
         if let c = c {
             commentAvatar.setRemote(c.avatar, maxPixel: 64, fade: false)
             commentText.text = c.text
@@ -305,6 +321,26 @@ final class WatchHeaderView: UIView, UITextViewDelegate {
             commentText.text = nil
         }
         setNeedsLayout()
+    }
+
+    /// The live chat card: the latest message of the chat, or what the chat has to say while it has none to show.
+    func configure(liveMessage m: LiveChatMessage?, status: String?) {
+        let grew = !previewShown
+        previewShown = true
+        if let m = m {
+            if m.avatar != liveAvatar {
+                liveAvatar = m.avatar
+                commentAvatar.setRemote(m.avatar, maxPixel: 64, fade: false)
+            }
+            commentText.text = "\(m.author): \(m.plainText)"
+        } else {
+            liveAvatar = ""
+            commentAvatar.image = nil
+            commentText.text = status
+        }
+        setNeedsLayout()
+        // with a preview the card is taller, and the list below it moves
+        if grew { onNeedsLayout?() }
     }
 
     private func applyChannel() {
@@ -429,7 +465,9 @@ final class WatchHeaderView: UIView, UITextViewDelegate {
         subscribeButton.setSubscribed(Store.shared.isSubscribed(c.id))
     }
 
-    @objc private func commentsTapped() { onOpenComments?() }
+    @objc private func commentsTapped() {
+        if isLive { onOpenLiveChat?() } else { onOpenComments?() }
+    }
 
     @objc private func autoplayChanged() { Settings.autoplay = autoplaySwitch.isOn }
 
@@ -606,8 +644,8 @@ final class WatchHeaderView: UIView, UITextViewDelegate {
     private func layoutComments(y: inout CGFloat, width w: CGFloat) {
         let pad: CGFloat = 12
         let tw = w - pad * 2
-        if hasComments {
-            let ch: CGFloat = (previewComment != nil) ? 86 : 44
+        if hasComments || isLive {
+            let ch: CGFloat = previewShown ? 86 : 44
             commentsCard.isHidden = false
             commentsCard.frame = CGRect(x: pad, y: y + 4, width: tw, height: ch)
             commentsTitle.sizeToFit()
@@ -615,7 +653,7 @@ final class WatchHeaderView: UIView, UITextViewDelegate {
             commentsCount.sizeToFit()
             commentsCount.frame = CGRect(x: commentsTitle.frame.maxX + 8, y: 14, width: min(commentsCount.frame.width, tw - 120), height: 16)
             commentsChevron.frame = CGRect(x: tw - 34, y: 10, width: 24, height: 24)
-            if previewComment != nil {
+            if previewShown {
                 commentAvatar.isHidden = false
                 commentText.isHidden = false
                 commentAvatar.frame = CGRect(x: 12, y: 42, width: 24, height: 24)

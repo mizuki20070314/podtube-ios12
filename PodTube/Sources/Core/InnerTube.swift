@@ -25,6 +25,9 @@ enum Clients {
     /// The TV client as a Samsung (Tizen) TV presents itself. `player` answers it when a bearer token is attached (the
     /// generic Cobalt TV identity of `tv` is refused), and the response carries statistics URLs bound to the account.
     static var tvSamsung: ClientProfile { return tvSamsungBase.overridden("tv_samsung") }
+    /// The WEB client, the site's own player page. Only live chat uses it: the watch page of a live stream carries the chat,
+    /// and the chat polls are answered for this client (see LiveChat.swift).
+    static var web: ClientProfile { return webBase.overridden("web") }
 
     private static let tvBase = ClientProfile(
         name: "TVHTML5",
@@ -69,6 +72,13 @@ enum Clients {
             "osName": "Android",
             "osVersion": "12L"
         ])
+
+    private static let webBase = ClientProfile(
+        name: "WEB",
+        version: "2.20251201.01.00",
+        numericId: 1,
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+        extra: [:])
 
     private static let iosBase = ClientProfile(
         name: "IOS",

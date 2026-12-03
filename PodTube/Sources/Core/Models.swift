@@ -203,6 +203,8 @@ struct WatchInfo {
     var views: String = ""
     var viewsShort: String = ""
     var date: String = ""
+    /// On air now: a live stream (not a replay or an upcoming one). Its chat is read with `InnerTube.liveChatInfo`.
+    var isLive: Bool = false
     var description: String = ""
     var likeText: String = ""
     var likeCount: Int?

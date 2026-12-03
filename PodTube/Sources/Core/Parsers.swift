@@ -516,6 +516,8 @@ enum Parse {
             info.title = m["title"].textValue
             info.views = m["viewCountText"].textValue
             info.viewsShort = m["shortViewCountText"].textValue
+            // a stream on air shows its viewers ("N人が視聴中" / "N watching"); a replay shows its views
+            info.isLive = info.views.contains("視聴中") || info.views.contains("watching")
             info.date = m["dateText"].textValue
             info.description = m["description"].textValue
             let like = m["likeButton"]["likeButtonRenderer"]
