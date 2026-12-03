@@ -179,6 +179,55 @@ case "comments":
         }
     } else { print("no comments token") }
 
+case "replies":
+    // replies <videoId> [pages|all] [commentId]: the replies of the first comment that has some (or of the given one), page by
+    // page: the replies panel, then its continuation. "all" follows the chain to its end and compares the total with the count.
+    let id = args.count > 1 ? args[1] : "dQw4w9WgXcQ"
+    let limit = args.count > 2 ? (args[2] == "all" ? Int.max : (Int(args[2]) ?? 2)) : 2
+    guard case .success(let w) = wait({ tub.watch(videoId: id, $0) }), let tok = w.commentsToken else {
+        print("no comments token")
+        break
+    }
+    guard case .success(let cp) = wait({ tub.comments(token: tok, $0) }) else {
+        print("comments failed")
+        break
+    }
+    var picked: Comment? = cp.comments.first { $0.repliesToken != nil }
+    if args.count > 3 { picked = cp.comments.first { $0.id == args[3] } }
+    guard let parent = picked, let firstToken = parent.repliesToken else {
+        print("no comment with replies among the first comments")
+        break
+    }
+    print("parent: \(parent.author) (\(parent.id)) replies=\(parent.replyCount)")
+    var token: String? = firstToken
+    var pages = 0
+    var seen = Set<String>()
+    var duplicates = 0
+    var total = 0
+    while let t = token, pages < limit {
+        switch wait({ tub.replies(token: t, firstPage: pages == 0, $0) }) {
+        case .success(let rp):
+            pages += 1
+            let dup = rp.comments.filter { seen.contains($0.id) }.count
+            duplicates += dup
+            total += rp.comments.count
+            seen.formUnion(rp.comments.map { $0.id })
+            print("page \(pages): \(rp.comments.count) replies (duplicates \(dup)), continuation=\(rp.continuation == nil ? "none" : "yes")")
+            if pages <= 2 {
+                for c in rp.comments.prefix(3) {
+                    print("  \(c.author) (\(c.published)) 👍\(c.likes) reply=\(c.isReply): \(c.text.prefix(60).replacingOccurrences(of: "\n", with: " "))")
+                }
+            }
+            token = rp.continuation
+        case .failure(let e):
+            fail(e)
+            token = nil
+        }
+    }
+    if limit == Int.max {
+        print("all: \(total) replies in \(pages) pages, \(seen.count) unique (duplicates \(duplicates)); the thread says \(parent.replyCount)")
+    }
+
 case "channel":
     let id = args.count > 1 ? args[1] : "UCuAXFkgsw1L7xaCfnd5JJOw"
     switch wait({ tub.channel(id: id, $0) }) {
@@ -492,7 +541,7 @@ case "history-merge":
     if !passed { exit(1) }
 
 default:
-    print("commands: home | search q [channel|playlist|video|date] [more] | suggest q | watch id [playlist] | comments id | channel id [tabIndex] | playlist id | play id | shorts seed")
+    print("commands: home | search q [channel|playlist|video|date] [more] | suggest q | watch id [playlist] | comments id | replies id [pages|all] [commentId] | channel id [tabIndex] | playlist id | play id | shorts seed")
     print("home-fresh [rounds] [minFresh]: anonymous Home refreshed repeatedly (seen videos go behind new ones)")
     print("history-merge: offline check of how this app's plays are merged into the account's history (shelf == head of the full screen)")
     print("sign-in: login-test (anonymous: requests a device code and polls once)")

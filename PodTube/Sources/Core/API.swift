@@ -76,6 +76,22 @@ extension InnerTube {
         }
     }
 
+    /// Replies of a comment, a page at a time. The first page is asked for with the comment's `repliesToken` (the replies
+    /// panel's `params`); each later page with the `nextContinuationData` token of the page before (`CommentPage.continuation`).
+    /// The first page goes through the Android VR client: the visionOS client answers the panel with the comment alone.
+    func replies(token: String, firstPage: Bool, _ done: @escaping Done<CommentPage>) {
+        if firstPage {
+            post("browse", body: ["browseId": "FEcomment_watch_replies_panel", "params": token],
+                 profile: Clients.androidVR) { r in
+                done(r.map { Parse.replies($0) })
+            }
+        } else {
+            post("browse", body: ["continuation": token]) { r in
+                done(r.map { Parse.replies($0) })
+            }
+        }
+    }
+
     // MARK: Channel / playlist
 
     func channel(id: String, _ done: @escaping Done<ChannelInfo>) {

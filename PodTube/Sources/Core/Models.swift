@@ -180,9 +180,11 @@ struct Comment {
     var likes: String = ""
     var published: String = ""
     var replyCount: Int = 0
+    /// The `params` of the replies panel this comment opens (see `InnerTube.replies`); nil when it has no replies button.
     var repliesToken: String?
     var isOwner: Bool = false
     var isPinned: Bool = false
+    /// True for the replies of a comment (they are never listed with the comments).
     var isReply: Bool = false
 
     init(id: String) { self.id = id }

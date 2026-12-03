@@ -189,6 +189,9 @@ enum L10n {
         "comments.newest": ("新しい順", "Newest first"),
         "comments.empty": ("コメントはありません", "No comments"),
         "comments.replies": ("%@ 件の返信", "%@ replies"),
+        "comments.repliesTitle": ("返信", "Replies"),
+        "comments.noReplies": ("返信はありません", "No replies"),
+        "comments.loadFailed": ("読み込めませんでした。タップして再試行", "Couldn't load. Tap to retry"),
 
         // settings
         "link.failed": ("リンクを開けませんでした", "Couldn't open that link"),

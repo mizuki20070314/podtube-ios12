@@ -165,6 +165,7 @@ final class RootViewController: UIViewController, UINavigationControllerDelegate
     }
 
     func debugOpenComments() { watch.openComments() }
+    func debugOpenReplies() { watch.openCommentReplies() }
     func debugWatch(_ command: String) { watch.debug(command) }
 
     func minimizeWatchIfNeeded() {

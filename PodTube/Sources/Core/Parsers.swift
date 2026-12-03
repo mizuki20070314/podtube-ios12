@@ -594,12 +594,42 @@ enum Parse {
         return c
     }
 
+    /// The replies button of a thread opens the replies panel; the `params` of that panel ask for the first replies.
+    /// Threads without replies have no such button.
+    static func repliesToken(_ thread: JSON) -> String? {
+        let panel = thread["replies"]["commentRepliesRenderer"]["detailViewButton"]["buttonRenderer"]["navigationEndpoint"]["showCommentRepliesEngagementPanelCommand"]
+        let params = panel["params"].stringValue
+        return params.isEmpty ? nil : params
+    }
+
+    /// A page of replies. The first page is the replies panel (the parent thread, whose `commentRepliesRenderer` holds the
+    /// first replies); the later pages are `commentRepliesContinuation`. Both give the next token as `nextContinuationData`.
+    static func replies(_ root: JSON) -> CommentPage {
+        var page = CommentPage()
+        var boxes = root.findAll("commentRepliesRenderer")
+        let later = root["continuationContents"]["commentRepliesContinuation"]
+        if later.exists { boxes.append(later) }
+        for box in boxes {
+            for item in box["contents"].array {
+                guard var c = comment(item["commentRenderer"]) else { continue }
+                c.isReply = true
+                page.comments.append(c)
+            }
+            for n in box["continuations"].array {
+                let t = n["nextContinuationData"]["continuation"].stringValue
+                if !t.isEmpty { page.continuation = t }
+            }
+        }
+        return page
+    }
+
     static func comments(_ root: JSON) -> CommentPage {
         var page = CommentPage()
         for t in root.findAll("commentThreadRenderer") {
             let cr = t["comment"]["commentRenderer"]
             guard var c = comment(cr) else { continue }
             c.replyCount = max(c.replyCount, cr["replyCount"].int ?? 0)
+            c.repliesToken = repliesToken(t)
             page.comments.append(c)
         }
         var tokens: [String] = []

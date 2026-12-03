@@ -588,6 +588,12 @@ final class WatchViewController: UIViewController, UIGestureRecognizerDelegate {
         }, completion: nil)
     }
 
+    /// CI screenshot helper (see DebugRoutes): the comments panel, opened on the replies of its first comment that has some.
+    func openCommentReplies() {
+        openComments()
+        comments?.debugOpenFirstReplies()
+    }
+
     private func hideComments(animated: Bool = false) {
         guard let vc = comments else { return }
         comments = nil
