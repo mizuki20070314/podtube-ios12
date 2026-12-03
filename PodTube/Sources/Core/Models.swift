@@ -203,7 +203,8 @@ struct WatchInfo {
     var views: String = ""
     var viewsShort: String = ""
     var date: String = ""
-    /// On air now: a live stream (not a replay or an upcoming one). Its chat is read with `InnerTube.liveChatInfo`.
+    /// On air now, guessed from the view-count text of the watch page ("N人が視聴中" / "N watching"). That text depends on
+    /// the language, so this is only the fallback: `isOnAir(player:)` prefers the player's flag.
     var isLive: Bool = false
     var description: String = ""
     var likeText: String = ""
@@ -219,6 +220,14 @@ struct WatchInfo {
     var queueIndex: Int = 0
 
     init(videoId: String) { self.videoId = videoId }
+
+    /// Whether the stream is on air. The player's flag (`PlaybackInfo.isLiveNow`, YouTube's `videoDetails.isLive`) decides
+    /// once the playback of this video has come back; it does not depend on the language. Until then `isLive` stands in.
+    /// Its chat is read with `InnerTube.liveChatInfo`.
+    func isOnAir(player: PlaybackInfo?) -> Bool {
+        if let p = player, p.videoId == videoId { return p.isLiveNow }
+        return isLive
+    }
 }
 
 // MARK: - Playback
@@ -260,6 +269,8 @@ struct PlaybackInfo {
     var thumbnail: String = ""
     var duration: Double = 0
     var isLive: Bool = false
+    /// On air now: the player's `videoDetails.isLive`. The watch page follows it (see `WatchInfo.isOnAir`).
+    var isLiveNow: Bool = false
     var hlsURL: URL?
     var videoURL: URL?
     var audioURL: URL?

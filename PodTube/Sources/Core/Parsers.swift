@@ -516,7 +516,8 @@ enum Parse {
             info.title = m["title"].textValue
             info.views = m["viewCountText"].textValue
             info.viewsShort = m["shortViewCountText"].textValue
-            // a stream on air shows its viewers ("N人が視聴中" / "N watching"); a replay shows its views
+            // fallback only (WatchInfo.isOnAir prefers the player's flag): a stream on air shows its viewers
+            // ("N人が視聴中" / "N watching") where a replay shows its views, and these words change with the language
             info.isLive = info.views.contains("視聴中") || info.views.contains("watching")
             info.date = m["dateText"].textValue
             info.description = m["description"].textValue
@@ -714,6 +715,7 @@ enum Parse {
         info.channelId = vd["channelId"].stringValue
         info.duration = Double(vd["lengthSeconds"].stringValue) ?? 0
         info.isLive = (vd["isLive"].bool ?? false) || (vd["isLiveContent"].bool ?? false) && info.duration == 0
+        info.isLiveNow = vd["isLive"].bool ?? false
         info.thumbnail = thumb(vd["thumbnail"], minWidth: 480)
 
         let ps = root["playabilityStatus"]

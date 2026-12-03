@@ -97,6 +97,9 @@ func signInFromEnvironment() -> Bool {
 let args = Array(CommandLine.arguments.dropFirst())
 let cmd = args.first ?? "help"
 let tub = InnerTube.shared
+// PT_LANG / PT_REGION: the content language and region of the requests (hl / gl), as Settings sets them in the app
+if let l = ProcessInfo.processInfo.environment["PT_LANG"] { tub.language = l }
+if let r = ProcessInfo.processInfo.environment["PT_REGION"] { tub.region = r }
 if cmd.hasPrefix("a-") && !signInFromEnvironment() { exit(1) }
 
 switch cmd {
@@ -169,8 +172,14 @@ case "watch":
     let pl: String? = args.count > 2 ? args[2] : nil
     switch wait({ tub.watch(videoId: id, playlistId: pl, $0) }) {
     case .success(let w):
+        // the app's on-air state: the player's flag once the playback of this video answers, else the view-count text
+        var player: PlaybackInfo?
+        if case .success(let p) = wait({ tub.playback(videoId: id, $0) }) { player = p }
+        let flag = player.map { String($0.isLiveNow) } ?? "no playback"
         print("title: \(w.title)")
-        print("live: \(w.isLive)")
+        print("live: \(w.isOnAir(player: player))")
+        print("live (player flag): \(flag)")
+        print("live (view-count text): \(w.isLive)")
         print("views: \(w.views) (\(w.viewsShort)) date: \(w.date) likes: \(w.likeText) (\(w.likeCount ?? -1))")
         print("channel: \(w.channel?.name ?? "-") \(w.channel?.id ?? "-") subs: \(w.channel?.subscribers ?? "-") avatar=\(w.channel?.avatar.isEmpty == false ? "ok" : "-")")
         print("description: \(w.description.prefix(100).replacingOccurrences(of: "\n", with: " "))…")
@@ -619,5 +628,6 @@ default:
     print("home-fresh [rounds] [minFresh]: anonymous Home refreshed repeatedly (seen videos go behind new ones)")
     print("history-merge: offline check of how this app's plays are merged into the account's history (shelf == head of the full screen)")
     print("sign-in: login-test (anonymous: requests a device code and polls once)")
+    print("environment: PT_LANG=de PT_REGION=DE sets the content language and region (hl / gl) for any command")
     print("account (PT_TOKEN_FILE): a-whoami | a-home | a-subs | a-channels | a-browse id [more] | a-playlist id [more] | a-chan id | a-state videoId | a-track videoId | a-played videoId [seconds] | a-session videoId seconds [fast] (the last two write history!)")
 }

@@ -78,6 +78,7 @@ javascript:location.href='podtube://'+encodeURIComponent(location.href)
 | iPad の画面（iPad mini、iOS 18）: ホームと検索結果のカードのグリッド（縦 2 列・横 3 列）、ショートの棚（カード 166pt 幅）、中央寄せのタブバー、再生ページ（縦は全幅の詳細と 2 列の関連動画、横は左に再生と詳細・右に関連動画の 2 ペイン）、コメントが右の列に開くこと、ミニプレーヤー、概要欄の展開、操作パネル、ライトとダーク | GitHub Actions のシミュレータ（iPad mini A17 Pro、縦 744pt・横 1133pt）。縦: `70_home` `71_watch` `73_comments` `76_search` `89_home_scrolled`。横: `100_ipad_home_landscape` `101_ipad_watch_landscape` `102_ipad_watch_landscape_light` `103_ipad_comments_landscape` `104_ipad_mini_landscape` `105_ipad_expand_landscape` `106_ipad_controls_landscape`。横向きの画像は、シミュレータが 90° 回した状態で保存するので、見るときは戻します |
 | iPhone の画面が iPad 対応で変わっていないこと（ホームの単列、再生ページの文字・区切り線・カードの位置が、iPad 対応前のスクリーンショットと同じ） | iPhone SE のシミュレータ（`01_home_dark` `05_watch` `96_fine`）。目で突き合わせたもので、画素単位の比較ではありません |
 | ライブチャットの取得（配信中の 5 本で、トップチャットとライブチャットの両方。通常の投稿、ギフト、モデレーターのバッジ、カスタム絵文字の文字を確認。配信者・メンバーのバッジは見ていません。読み直しは 3 秒おき。YouTube が指定する間隔は 10 秒） | `Tools/ptcli livechat <動画ID> [秒] [all]`、`Tools/ptcli livesearch <語>`、`Tools/ptcli watch <動画ID>`（実際の YouTube の配信に対して実行） |
+| 配信中かどうかの判定。再生情報（`player`）の `videoDetails.isLive` で決め、再生情報が届くまでは視聴数の文言「視聴中」で仮に判定します。文言は言語で変わり、ドイツ語では「Aktuell N Zuschauer」となって判定できないことを確認。`next` の応答には配信中を示す構造化された印が見つかりませんでした。配信中の動画は ja / de / en の 3 言語で true、dQw4w9WgXcQ は全言語で false | `PT_LANG=de PT_REGION=DE Tools/ptcli watch <動画ID>`、`Tools/ptcli watch dQw4w9WgXcQ`（実際の YouTube に対して実行） |
 
 | まだ確認していない | 備考 |
 |---|---|
@@ -96,6 +97,7 @@ javascript:location.href='podtube://'+encodeURIComponent(location.href)
 | 実機での PiP の細部（iPad、iOS 14 以降の iPhone / iPod touch）。PiP の窓の「アプリに戻る」で再生ページへ戻る動作、窓を閉じたあとの再生の状態、窓の再生 / 一時停止ボタンとアプリの表示の同期 | 作者の手元の iPad mini 2（脱獄なし）・iPad（第 7 世代）・iPhone 16e で、PiP が動いたとの報告を受けています（機種ごとの iOS と PodTube の版は聞いていません）。上の細部は聞いていません。シミュレータでは窓を操作できず、CI で確認したのは、ボタンから窓を出すところと、アプリを離れても映像が続くところまでです |
 | 脱獄した iOS 12 の iPhone / iPod touch で、OS 側の PiP を有効にしたときの動作（iPod touch 第 6 世代 / iOS 12.5.7 以外） | 作者の手元の iPod touch 第 6 世代（iOS 12.5.7、ForceInPicture）では、v0.5.5 で PiP が動いたとの報告を受けています。分かっているのは「PiP が動いた」ことまでで、窓の「アプリに戻る」などの細部は聞いていません。他の機種・iOS・脱獄の方法は確かめていません |
 | ライブチャットの画面（iPhone と iPad、ライト / ダーク、320pt 幅、横向き、スーパーチャットのカードの色、「↓ 最新のメッセージ」のボタン、読み込みの失敗と「タップして再試行」、250 件を超えたときの動き） | 作者の環境では UIKit のアプリをビルドできず、CI でのビルドと撮影（`07c_livechat` `73c_livechat` `103c_ipad_livechat_landscape`）はまだ行っていません。実機での見え方、動き、電池の消費も未確認です |
+| バックグラウンドに入ったときの通信の停止と、戻ったときの即時の読み直し（ライブチャット）。Linux で本体のコードを仮の UIKit の型と動かし、停止中の通信が 0 件、戻った直後に読み直すこと、失敗したときにトークンを読み直すことを確認しただけです | 実機で配信を開いたままホームに戻り、数分後に戻る。停止中に通信が無いこと、戻ったあとにメッセージが続くことを見る |
 | スーパーチャット・スーパーステッカー・メンバーシップ、モデレーターによるメッセージの削除の表示 | 上の確認では、これらの応答が一度も出ませんでした（配信中の 5 本）。読み取りは緩く作り、知らない形は読み飛ばします。形は実際の応答で確かめていません |
 | 配信が終わったあとのチャット（続きの無い応答）、通信が切れたときの再試行と、3 回続けて失敗したあとの「タップして再試行」 | 配信中の動画だけで確認しました。終わった配信の応答と、通信の失敗は確かめていません |
 | バックグラウンドでのダウンロード / 音声再生、ロック画面の操作、AirPlay、横向き全画面の実機での挙動 | シミュレータでは確認できない部分です |

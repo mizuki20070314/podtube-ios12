@@ -47,10 +47,17 @@ final class LiveChatSession {
     private var timer: DispatchWorkItem?
     /// Bumped when the session stops or the mode changes: answers to older requests are dropped.
     private var generation = 0
+    /// The app is in the background: no requests and no timer until it is in the foreground again.
+    private var paused = false
+    /// The observers of `observeAppState` (removed when the chat stops).
+    private var appObservers: [NSObjectProtocol] = []
 
     init(videoId: String) { self.videoId = videoId }
 
-    deinit { timer?.cancel() }
+    deinit {
+        timer?.cancel()
+        removeAppObservers()
+    }
 
     /// What the chat says while it has no message to show (nil when it has some).
     var statusText: String? {
@@ -66,6 +73,12 @@ final class LiveChatSession {
     func start() {
         guard !started else { return }
         started = true
+        observeAppState()
+        // a chat opened while the app is in the background waits for the foreground (a suspended app sends no requests)
+        if UIApplication.shared.applicationState == .background {
+            paused = true
+            return
+        }
         fetchTokens()
     }
 
@@ -75,6 +88,7 @@ final class LiveChatSession {
         timer?.cancel()
         timer = nil
         busy = false
+        removeAppObservers()
     }
 
     /// Switches between Top chat and Live chat. The messages are read again in the other mode.
@@ -109,10 +123,51 @@ final class LiveChatSession {
         changed()
     }
 
+    // MARK: App state
+
+    /// The chat pauses while the app is in the background (no requests, no timer) and resumes in the foreground. The
+    /// player's audio is not tied to this.
+    private func observeAppState() {
+        guard appObservers.isEmpty else { return }
+        let center = NotificationCenter.default
+        appObservers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil,
+                                               queue: .main) { [weak self] _ in self?.enteredBackground() })
+        appObservers.append(center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil,
+                                               queue: .main) { [weak self] _ in self?.enteredForeground() })
+    }
+
+    private func removeAppObservers() {
+        for o in appObservers { NotificationCenter.default.removeObserver(o) }
+        appObservers = []
+    }
+
+    private func enteredBackground() {
+        guard !paused else { return }
+        paused = true
+        // the answers still on their way are dropped: `token` still holds the continuation of the poll that was not answered
+        generation += 1
+        timer?.cancel()
+        timer = nil
+        busy = false
+    }
+
+    /// Resumes with a poll straight away. The continuation may have expired while the app was away: a poll that fails reads
+    /// the tokens again (see `failed`).
+    private func enteredForeground() {
+        guard paused else { return }
+        paused = false
+        switch state {
+        case .loading, .live:
+            if needsTokens || token == nil { fetchTokens() } else { poll() }
+        case .ended, .unavailable, .failed:
+            break
+        }
+    }
+
     // MARK: Requests
 
     private func fetchTokens() {
-        guard !busy, state != .ended, state != .unavailable else { return }
+        guard !busy, !paused, state != .ended, state != .unavailable else { return }
         busy = true
         let gen = generation
         InnerTube.shared.liveChatInfo(videoId: videoId) { [weak self] result in
@@ -142,7 +197,7 @@ final class LiveChatSession {
     }
 
     private func poll() {
-        guard !busy, let t = token, state == .loading || state == .live else { return }
+        guard !busy, !paused, let t = token, state == .loading || state == .live else { return }
         busy = true
         let gen = generation
         InnerTube.shared.liveChat(token: t) { [weak self] result in
@@ -207,6 +262,7 @@ final class LiveChatSession {
     }
 
     private func schedule(after seconds: Double) {
+        guard !paused else { return }
         timer?.cancel()
         let item = DispatchWorkItem { [weak self] in self?.timerFired() }
         timer = item

@@ -12,8 +12,14 @@ final class WatchContentViewController: FeedViewController {
     private(set) var firstComments: CommentPage?
     /// The chat of the live stream on screen (nil for other videos): read while the page is open, see `LiveChatSession`.
     private(set) var liveChat: LiveChatSession?
+    /// The player's answer for the video on screen, once it has come back for it: its flag says whether it is on air.
+    private var player: PlaybackInfo?
+    /// The on-air state the header and the chat were last laid out for.
+    private var shownLive = false
     var onOpenComments: (() -> Void)?
     var onOpenLiveChat: (() -> Void)?
+    /// The stream on screen went off air while its chat was open (the chat's panel closes).
+    var onLiveChatStopped: (() -> Void)?
     var onSeek: ((Double) -> Void)?
     var onLoaded: ((VideoItem) -> Void)?
 
@@ -56,7 +62,11 @@ final class WatchContentViewController: FeedViewController {
         header.onSeek = { [weak self] s in self?.onSeek?(s) }
         header.onNeedsLayout = { [weak self] in self?.updateHeader() }
         installHeader()
+        NotificationCenter.default.addObserver(self, selector: #selector(playerItemChanged), name: .playerItemChanged,
+                                               object: nil)
     }
+
+    deinit { NotificationCenter.default.removeObserver(self) }
 
     /// Puts the details where the current mode wants them: above the list, or in the scroll view beside it.
     private func installHeader() {
@@ -78,6 +88,8 @@ final class WatchContentViewController: FeedViewController {
         video = v
         playlistId = pl
         info = nil
+        player = nil
+        shownLive = false
         firstComments = nil
         stopLiveChat()
         clearList()
@@ -143,18 +155,7 @@ final class WatchContentViewController: FeedViewController {
 
     private func apply(_ w: WatchInfo) {
         info = w
-        header.configure(info: w)
-        updateHeader()
-        if w.isLive {
-            // the chat is read while the page is open: the card shows its latest message
-            stopLiveChat()
-            let session = LiveChatSession(videoId: w.videoId)
-            liveChat = session
-            NotificationCenter.default.addObserver(self, selector: #selector(liveChatChanged), name: .liveChatChanged,
-                                                   object: session)
-            session.start()
-            updateLiveChat()
-        }
+        showOnAir(force: true)
         if let merged = header.video {
             onLoaded?(merged)
             PlayerManager.shared.updateMetadata(merged)
@@ -185,6 +186,40 @@ final class WatchContentViewController: FeedViewController {
                 self.header.apply(account: state)
             }
         }
+    }
+
+    /// The player answers for the video on screen once its playback is resolved: its flag then decides whether the page
+    /// is of a stream on air (see `WatchInfo.isOnAir`), and the page follows it.
+    @objc private func playerItemChanged() { showOnAir(force: false) }
+
+    /// Lays the page out for the on-air state of the stream on screen when that changed (always with `force`): the card
+    /// shows the chat, and the chat is read only while the stream is on air. The player's answer for this video is taken
+    /// from `PlayerManager` here, since it may have come back before the page did.
+    private func showOnAir(force: Bool) {
+        guard var w = info else { return }
+        if let p = PlayerManager.shared.info, p.videoId == w.videoId { player = p }
+        w.isLive = w.isOnAir(player: player)
+        guard force || w.isLive != shownLive else { return }
+        shownLive = w.isLive
+        header.configure(info: w)
+        updateHeader()
+        if w.isLive {
+            if liveChat?.videoId != w.videoId { startLiveChat(videoId: w.videoId) }
+        } else if liveChat != nil {
+            stopLiveChat()
+            onLiveChatStopped?()
+        }
+    }
+
+    /// The chat is read while the page is open: the card shows its latest message.
+    private func startLiveChat(videoId: String) {
+        stopLiveChat()
+        let session = LiveChatSession(videoId: videoId)
+        liveChat = session
+        NotificationCenter.default.addObserver(self, selector: #selector(liveChatChanged), name: .liveChatChanged,
+                                               object: session)
+        session.start()
+        updateLiveChat()
     }
 
     /// The card of a live stream follows its chat.
@@ -361,6 +396,9 @@ final class WatchViewController: UIViewController, UIGestureRecognizerDelegate {
 
         content.onOpenComments = { [weak self] in self?.openComments() }
         content.onOpenLiveChat = { [weak self] in self?.openLiveChat() }
+        content.onLiveChatStopped = { [weak self] in
+            if let vc = self?.panel, vc is LiveChatViewController { self?.hidePanel(animated: true) }
+        }
         content.onSeek = { seconds in PlayerManager.shared.seek(to: seconds) }
         content.onLoaded = { [weak self] v in self?.miniBar.configure(v) }
         miniBar.onPlayPause = { PlayerManager.shared.toggle() }
