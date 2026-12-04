@@ -58,7 +58,6 @@ final class ChannelHeaderView: UIView {
 
     func configure(_ i: ChannelInfo, selected: Int) {
         info = i
-        selectedTab = selected
         nameLabel.text = i.name
         var parts: [String] = []
         if !i.handle.isEmpty { parts.append(i.handle) }
@@ -68,9 +67,15 @@ final class ChannelHeaderView: UIView {
         avatar.setRemote(i.avatar, maxPixel: 200, fade: false)
         banner.setRemote(i.banner, maxPixel: 1200)
         subscribeButton.setSubscribed(Store.shared.isSubscribed(i.id))
+        setTabs(i.tabs, selected: selected)
+    }
+
+    /// Rebuilds the tab strip alone (the Live tab joins it once the channel's WEB answer is in).
+    func setTabs(_ tabs: [ChannelTab], selected: Int) {
+        selectedTab = selected
         tabButtons.forEach { $0.removeFromSuperview() }
         tabButtons = []
-        for (idx, t) in i.tabs.enumerated() {
+        for (idx, t) in tabs.enumerated() {
             let b = UIButton(type: .custom)
             b.setTitle(t.title, for: .normal)
             b.titleLabel?.font = Theme.font(14, .medium)
@@ -148,6 +153,8 @@ final class ChannelViewController: FeedViewController, ScrollsToTop {
     private var tabIndex = 0
     private let header = ChannelHeaderView()
     private var loadedInfo = false
+    /// Whether the channel has a Live tab, once the WEB client has answered (see `fetchFirstPage`).
+    private var hasLiveTab: Bool?
 
     init(channelId: String, name: String?) {
         self.channelId = channelId
@@ -219,10 +226,27 @@ final class ChannelViewController: FeedViewController, ScrollsToTop {
         if let i = info, tabIndex < i.tabs.count, !loadedInfo || tabIndex != 0 {
             // switching tabs after the header is known
             let tab = i.tabs[tabIndex]
+            if tab.isLive {
+                // the Live tab is the WEB client's, and so are its pages
+                continuationEndpoint = "web"
+                InnerTube.shared.channelLiveTab(id: i.id) { r in
+                    done(r.map { self.fillChannel($0.page, info: i) })
+                }
+                return
+            }
             InnerTube.shared.channelTab(id: i.id, params: tab.params) { r in
                 done(r.map { self.fillChannel($0, info: i) })
             }
             return
+        }
+        // The Live tab is asked for with the channel (one small WEB request) and added to the strip when it answers.
+        InnerTube.shared.channelLiveTab(id: channelId) { [weak self] r in
+            guard case .success(let live) = r else { return }
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.hasLiveTab = live.present
+                self.addLiveTabIfNeeded()
+            }
         }
         InnerTube.shared.channel(id: channelId) { [weak self] result in
             switch result {
@@ -233,6 +257,7 @@ final class ChannelViewController: FeedViewController, ScrollsToTop {
                     self.loadedInfo = true
                     self.title = info.name
                     self.header.configure(info, selected: self.tabIndex)
+                    self.addLiveTabIfNeeded()
                     self.updateHeader()
                     self.syncSubscription(info)
                 }
@@ -267,7 +292,31 @@ final class ChannelViewController: FeedViewController, ScrollsToTop {
         return out
     }
 
+    /// The pages after the first one name their channel too (the Live tab's videos carry no byline).
+    override func prepareNextPage(_ page: FeedPage) -> FeedPage {
+        guard let i = info else { return page }
+        return fillChannel(page, info: i)
+    }
+
+    /// Adds the Live tab after the Videos tab once both the channel and the WEB answer are in. Nothing happens when the
+    /// channel has no Live tab, or when the tab is listed already.
+    private func addLiveTabIfNeeded() {
+        guard hasLiveTab == true, var inf = info else { return }
+        guard let at = inf.insertLiveTab(title: L10n.t("channel.live")) else { return }
+        // the tabs from `at` on move one place to the right, and so does the selected one
+        if tabIndex >= at { tabIndex += 1 }
+        info = inf
+        header.setTabs(inf.tabs, selected: tabIndex)
+        updateHeader()
+    }
+
     func debugSelectTab(_ i: Int) { selectTab(i) }
+
+    /// The tab with this title (the CI routes name the tabs by their Japanese titles), or the Live tab for "live" in any language.
+    func debugSelectTab(titled title: String) {
+        guard let i = info?.tabs.firstIndex(where: { $0.title == title || (title == "live" && $0.isLive) }) else { return }
+        selectTab(i)
+    }
 
     private func selectTab(_ i: Int) {
         guard let inf = info, i < inf.tabs.count, i != tabIndex else { return }

@@ -110,6 +110,21 @@ extension InnerTube {
         }
     }
 
+    /// The Live tab of a channel, read with the WEB client (the visionOS client has no such tab). `present` tells whether
+    /// the channel has one; the page after it comes from `webContinuation`.
+    func channelLiveTab(id: String, _ done: @escaping Done<ChannelLiveTab>) {
+        post("browse", body: ["browseId": id, "params": ChannelTab.liveParams], profile: Clients.web) { r in
+            done(r.map { Parse.liveTab($0) })
+        }
+    }
+
+    /// Next page of the Live tab. Its tokens belong to the WEB client: the visionOS client refuses them (HTTP 500).
+    func webContinuation(_ token: String, _ done: @escaping Done<FeedPage>) {
+        post("browse", body: ["continuation": token], profile: Clients.web) { r in
+            done(r.map { Parse.feed($0) })
+        }
+    }
+
     /// Resolves vanity URLs (@handle, /user/…) to a channel id.
     func resolveChannel(url: String, _ done: @escaping Done<String>) {
         post("navigation/resolve_url", body: ["url": url]) { r in

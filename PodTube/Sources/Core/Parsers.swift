@@ -107,7 +107,14 @@ enum Parse {
                 let badge = b["thumbnailBadgeViewModel"]
                 let text = badge["text"].stringValue
                 let style = badge["badgeStyle"].stringValue
-                if style.contains("LIVE") { v.isLive = true } else if text.contains(":") && v.duration.isEmpty { v.duration = text }
+                if style.contains("LIVE") {
+                    v.isLive = true
+                } else if text.contains(":") {
+                    if v.duration.isEmpty { v.duration = text }
+                } else if !text.isEmpty {
+                    // "配信予定" / "Upcoming": the one label of a scheduled stream, in place of a duration
+                    v.isUpcoming = true
+                }
             }
         }
         let avatarNode = meta["image"]["decoratedAvatarViewModel"]
@@ -119,9 +126,19 @@ enum Parse {
             v.views = rows[1]["metadataParts"][0]["text"]["content"].stringValue
             v.published = rows[1]["metadataParts"][1]["text"]["content"].stringValue
         } else if let only = rows.first {
-            v.views = only["metadataParts"][0]["text"]["content"].stringValue
-            v.published = only["metadataParts"][1]["text"]["content"].stringValue
+            // One row holds the views and the date ("3.8万回視聴", "4 時間前 に配信済み"); a live stream its viewers
+            // ("18 人が視聴中"); a scheduled one its waiting count (optional) and its schedule ("…に公開予定").
+            let first = only["metadataParts"][0]["text"]["content"].stringValue
+            let second = only["metadataParts"][1]["text"]["content"].stringValue
+            if v.isUpcoming {
+                v.views = second.isEmpty ? "" : first
+                v.published = second.isEmpty ? first : second
+            } else {
+                v.views = first
+                v.published = second
+            }
         }
+        if v.isLive || v.isUpcoming { v.duration = "" }
         return .video(v)
     }
 
@@ -673,6 +690,25 @@ enum Parse {
         }
         info.firstPage = feed(root["contents"])
         return info
+    }
+
+    /// The Live tab of a channel, from a WEB browse with `ChannelTab.liveParams`. The WEB client lists every tab of the
+    /// channel in each browse response, so `present` says whether the channel has the tab. `page` is its first page: the
+    /// grid of the selected tab only, so that the chips and menus above it give no paging token.
+    static func liveTab(_ root: JSON) -> ChannelLiveTab {
+        var out = ChannelLiveTab()
+        for key in ["twoColumnBrowseResultsRenderer", "singleColumnBrowseResultsRenderer"] {
+            for t in root["contents"][key]["tabs"].array {
+                let tr = t["tabRenderer"]
+                if !tr.exists || !ChannelTab.isLive(params: tr["endpoint"]["browseEndpoint"]["params"].stringValue) { continue }
+                out.present = true
+                if tr["selected"].bool == true {
+                    let grid = tr["content"]["richGridRenderer"]["contents"]
+                    out.page = feed(grid.exists ? grid : tr["content"])
+                }
+            }
+        }
+        return out
     }
 
     static func playlistInfo(_ root: JSON, id: String) -> PlaylistInfo {

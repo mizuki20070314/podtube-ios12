@@ -108,7 +108,10 @@ enum DebugRoutes {
         case "watchlive": root.debugWatchLive(query: arg)
         case "w": root.debugWatch(arg)
         case "channeltab":
-            if let nav = root.currentNav.topViewController as? ChannelViewController { nav.debugSelectTab(Int(arg) ?? 0) }
+            // a tab by its index, or by its title ("概要"); "live" is the Live tab in any language
+            if let nav = root.currentNav.topViewController as? ChannelViewController {
+                if let i = Int(arg) { nav.debugSelectTab(i) } else { nav.debugSelectTab(titled: arg) }
+            }
         case "minimize": root.minimizeWatchIfNeeded()
         case "landscape": root.setLandscape(true)
         case "portrait": root.setLandscape(false)

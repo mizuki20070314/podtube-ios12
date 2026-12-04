@@ -82,7 +82,8 @@ shot 20_player_settings 14 -pt-theme dark -route "watch:$VID;wait:7;w:settings"
 shot 21_search_light 14 -pt-theme light -route "search:ホロライブ"
 shot 22_shorts_light 22 -pt-theme light -route "tab:1"
 shot 24_diag 26 -pt-theme dark -route "diag"
-shot 25_channel_about 20 -pt-theme dark -route "channel:UCuAXFkgsw1L7xaCfnd5JJOw;wait:7;channeltab:3"
+shot 25_channel_about 20 -pt-theme dark -route "channel:UCuAXFkgsw1L7xaCfnd5JJOw;wait:7;channeltab:概要"
+shot 26_channel_live 16 -pt-theme dark -route "channel:UCGCZAYq5Xxojl_tSXcVJhiQ;wait:7;channeltab:live"
 shot 30_home_320 16 -pt-theme dark -pt-size 320x568
 shot 31_watch_320 18 -pt-theme dark -pt-size 320x568 -route "watch:dQw4w9WgXcQ;wait:7;w:controls"
 shot 32_library_320 8 -pt-theme dark -pt-size 320x568 -route "tab:3"
@@ -141,6 +142,7 @@ shot 92_pip_button 14 -pt-theme dark -route "watch:$VID;wait:7;w:controls"
 pip_background
 shot 76_search 14 -pt-theme dark -route "search:猫"
 shot 77_channel 14 -pt-theme dark -route "channel:UCuAXFkgsw1L7xaCfnd5JJOw"
+shot 77b_channel_live 16 -pt-theme dark -route "channel:UCGCZAYq5Xxojl_tSXcVJhiQ;wait:7;channeltab:live"
 shot 78_shorts 22 -pt-theme dark -route "tab:1"
 shot 79_subs 6 -pt-theme dark -route "tab:2"
 shot 80_library 6 -pt-theme dark -route "tab:3"
@@ -177,6 +179,7 @@ ipad_shot 103c_ipad_livechat_landscape 30 -pt-theme dark -route "orient:landscap
 ipad_shot 104_ipad_mini_landscape 24 -pt-theme dark -route "orient:landscape;wait:2;watch:$VID;wait:9;minimize;wait:2"
 ipad_shot 105_ipad_expand_landscape 24 -pt-theme dark -route "orient:landscape;wait:2;watch:$VID;wait:7;w:expand"
 ipad_shot 106_ipad_controls_landscape 24 -pt-theme dark -route "orient:landscape;wait:2;watch:$VID;wait:7;w:controls"
+ipad_shot 107_ipad_channel_live_landscape 20 -pt-theme dark -route "orient:landscape;wait:2;channel:UCGCZAYq5Xxojl_tSXcVJhiQ;wait:7;channeltab:live;wait:2"
 if [ "$ROTATED" = 1 ]; then
   xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
   xcrun simctl launch "$UDID" "$BUNDLE" -AppleLanguages "(ja)" -AppleLocale ja_JP -route "orient:portrait;wait:2" || echo "launch failed"

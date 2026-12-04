@@ -8,7 +8,8 @@ class FeedViewController: UIViewController, UITableViewDataSource, UITableViewDe
 
     private(set) var items: [FeedItem] = []
     private(set) var continuation: String?
-    /// Endpoint that produced the continuation tokens ("browse", "search", "next", or "tv" for the signed-in account).
+    /// Endpoint that produced the continuation tokens ("browse", "search", "next", "web" for the WEB client's browse (a
+    /// channel's Live tab), or "tv" for the signed-in account).
     var continuationEndpoint = "browse"
     private var seen = Set<String>()
     private var loadingMore = false
@@ -47,6 +48,9 @@ class FeedViewController: UIViewController, UITableViewDataSource, UITableViewDe
     }
 
     func didReceiveFirstPage(_ page: FeedPage) {}
+
+    /// A page that follows the first one passes here before it is listed (a channel page names its channel, as its first page does).
+    func prepareNextPage(_ page: FeedPage) -> FeedPage { return page }
 
     /// A video row is about to appear on screen (Home remembers what it showed).
     func didDisplayVideo(_ v: VideoItem) {}
@@ -319,7 +323,7 @@ class FeedViewController: UIViewController, UITableViewDataSource, UITableViewDe
                 switch result {
                 case .success(let page):
                     let before = self.items.count
-                    self.append(page)
+                    self.append(self.prepareNextPage(page))
                     // A page that adds nothing new would otherwise loop forever.
                     if self.items.count == before && page.continuation == token { self.continuation = nil }
                 case .failure:
@@ -330,6 +334,8 @@ class FeedViewController: UIViewController, UITableViewDataSource, UITableViewDe
         }
         if continuationEndpoint == "tv" {
             InnerTube.shared.accountContinuation(token, handle)
+        } else if continuationEndpoint == "web" {
+            InnerTube.shared.webContinuation(token, handle)
         } else {
             InnerTube.shared.continuation(token, endpoint: continuationEndpoint, handle)
         }

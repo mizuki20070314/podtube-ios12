@@ -20,7 +20,7 @@ func wait<T>(_ call: (@escaping Done<T>) -> Void) -> Result<T, Error> {
 func show(_ it: FeedItem) {
     switch it {
     case .video(let v):
-        let tag = (v.isLive ? " LIVE" : (v.isShort ? " SHORT" : "")) + (v.watchedPercent.map { " \($0)%" } ?? "")
+        let tag = (v.isLive ? " LIVE" : (v.isUpcoming ? " UPCOMING" : (v.isShort ? " SHORT" : ""))) + (v.watchedPercent.map { " \($0)%" } ?? "")
         print("  V \(v.id) [\(v.duration)] \(v.title) | \(v.channelName)(\(v.channelId)) | \(v.views) | \(v.published)\(tag)")
     case .channel(let c):
         print("  C \(c.id) \(c.name) \(c.handle) \(c.subscribers) avatar=\(c.avatar.isEmpty ? "-" : "ok")")
@@ -37,6 +37,19 @@ func showPage(_ p: FeedPage, limit: Int = 12) {
     print("items=\(p.items.count) sections=\(p.sections.count) continuation=\(p.continuation == nil ? "none" : "yes(\(p.continuation!.count))")")
     for s in p.sections { print("  section '\(s.title)': \(s.items.count)") }
     for it in p.items.prefix(limit) { show(it) }
+}
+
+/// One line per video of a Live tab page: its state (LIVE / UPCOMING / PAST), duration, title, views and date text.
+func showLive(_ p: FeedPage, number: Int) {
+    print("-- page \(number): items=\(p.items.count) continuation=\(p.continuation == nil ? "none" : "yes")")
+    var counts: [String: Int] = [:]
+    for it in p.items {
+        guard case .video(let v) = it else { continue }
+        let state = v.isLive ? "LIVE" : (v.isUpcoming ? "UPCOMING" : "PAST")
+        counts[state, default: 0] += 1
+        print("  \(state) \(v.id) [\(v.duration)] \(v.title) | views=\(v.views) | date=\(v.published)")
+    }
+    print("  counts: LIVE=\(counts["LIVE"] ?? 0) UPCOMING=\(counts["UPCOMING"] ?? 0) PAST=\(counts["PAST"] ?? 0)")
 }
 
 func check(_ url: URL, range: String? = nil, ua: String? = nil) -> String {
@@ -314,17 +327,56 @@ case "replies":
 case "channel":
     let id = args.count > 1 ? args[1] : "UCuAXFkgsw1L7xaCfnd5JJOw"
     switch wait({ tub.channel(id: id, $0) }) {
-    case .success(let c):
+    case .success(var c):
+        // the Live tab comes from the WEB client; when the channel has one it is listed after the Videos tab, as in the app
+        var live: ChannelLiveTab?
+        if case .success(let l) = wait({ tub.channelLiveTab(id: c.id, $0) }) {
+            live = l
+            if l.present { c.insertLiveTab(title: "ライブ") }
+        }
         print("name=\(c.name) handle=\(c.handle) subs=\(c.subscribers) videos=\(c.videoCount) verified=\(c.verified)")
         print("avatar=\(c.avatar.prefix(60)) banner=\(c.banner.prefix(60))")
         for t in c.tabs { print("  tab '\(t.title)' selected=\(t.selected) params=\(t.params.prefix(24))") }
+        print("live tab (WEB): present=\(live.map { String($0.present) } ?? "request failed")")
         showPage(c.firstPage, limit: 8)
+        if let l = live, l.present {
+            print("-- tab ライブ (WEB)")
+            showLive(l.page, number: 1)
+        }
         if args.count > 2, let idx = Int(args[2]), idx < c.tabs.count {
             print("-- tab \(c.tabs[idx].title)")
-            if case .success(let p) = wait({ tub.channelTab(id: c.id, params: c.tabs[idx].params, $0) }) {
+            if c.tabs[idx].isLive {
+                print("  (listed above, from the WEB client)")
+            } else if case .success(let p) = wait({ tub.channelTab(id: c.id, params: c.tabs[idx].params, $0) }) {
                 showPage(p, limit: 8)
                 if let cont = p.continuation, case .success(let p2) = wait({ tub.continuation(cont, endpoint: "browse", $0) }) {
                     print("-- tab page 2"); showPage(p2, limit: 3)
+                }
+            }
+        }
+    case .failure(let e): fail(e)
+    }
+
+case "channel-live":
+    // channel-live <channelId> [pages]: the Live tab (WEB client) with the state of each video, then the pages after it
+    let id = args.count > 1 ? args[1] : "UCGCZAYq5Xxojl_tSXcVJhiQ"
+    let pages = args.count > 2 ? max(1, Int(args[2]) ?? 1) : 1
+    switch wait({ tub.channelLiveTab(id: id, $0) }) {
+    case .success(let live):
+        print("live tab present=\(live.present)")
+        if live.present {
+            var page = live.page
+            var number = 1
+            pages: while true {
+                showLive(page, number: number)
+                guard number < pages, let token = page.continuation else { break pages }
+                switch wait({ tub.webContinuation(token, $0) }) {
+                case .success(let next):
+                    page = next
+                    number += 1
+                case .failure(let e):
+                    fail(e)
+                    break pages
                 }
             }
         }
@@ -624,7 +676,7 @@ case "history-merge":
     if !passed { exit(1) }
 
 default:
-    print("commands: home | search q [channel|playlist|video|date] [more] | suggest q | watch id [playlist] | comments id | replies id [pages|all] [commentId] | channel id [tabIndex] | playlist id | play id | shorts seed | livechat id [seconds] [all] | livesearch q [count]")
+    print("commands: home | search q [channel|playlist|video|date] [more] | suggest q | watch id [playlist] | comments id | replies id [pages|all] [commentId] | channel id [tabIndex] | channel-live id [pages] | playlist id | play id | shorts seed | livechat id [seconds] [all] | livesearch q [count]")
     print("home-fresh [rounds] [minFresh]: anonymous Home refreshed repeatedly (seen videos go behind new ones)")
     print("history-merge: offline check of how this app's plays are merged into the account's history (shelf == head of the full screen)")
     print("sign-in: login-test (anonymous: requests a device code and polls once)")

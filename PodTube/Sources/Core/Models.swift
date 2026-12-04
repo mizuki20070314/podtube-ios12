@@ -129,9 +129,27 @@ struct FeedPage {
 // MARK: - Pages
 
 struct ChannelTab {
+    /// The Videos tab (visionOS params).
+    static let videosParams = "EgZ2aWRlb3PyBgQKAjoA"
+    /// The Live tab, the "streams" grid. Only the WEB client has it: the visionOS client answers these params with Home.
+    static let liveParams = "EgdzdHJlYW1z8gYECgJ6AA=="
+
     var title: String
     var params: String
     var selected: Bool
+
+    /// Whether `params` are those of the Live tab. Responses name them percent-encoded (`%3D%3D`), so both forms count.
+    static func isLive(params: String) -> Bool {
+        return (params.removingPercentEncoding ?? params) == liveParams
+    }
+
+    var isLive: Bool { return ChannelTab.isLive(params: params) }
+}
+
+/// The Live tab of a channel: whether the channel has one and, when it does, its first page (WEB client).
+struct ChannelLiveTab {
+    var present = false
+    var page = FeedPage()
 }
 
 struct ChannelInfo {
@@ -156,6 +174,17 @@ struct ChannelInfo {
         c.subscribers = subscribers
         c.videoCount = videoCount
         return c
+    }
+
+    /// Puts the Live tab after the Videos tab, as the official app orders its tabs (after the first tab when there is no
+    /// Videos tab). Returns the index of the new tab, or nil when the channel already lists one.
+    @discardableResult
+    mutating func insertLiveTab(title: String) -> Int? {
+        if tabs.contains(where: { $0.isLive }) { return nil }
+        let videos = tabs.firstIndex { ($0.params.removingPercentEncoding ?? $0.params) == ChannelTab.videosParams }
+        let at = min((videos ?? 0) + 1, tabs.count)
+        tabs.insert(ChannelTab(title: title, params: ChannelTab.liveParams, selected: false), at: at)
+        return at
     }
 }
 
