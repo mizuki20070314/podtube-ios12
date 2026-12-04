@@ -15,7 +15,7 @@ BASE = "https://cdn.jsdelivr.net/npm/@material-design-icons/svg@%s/%s/%s.svg"
 FILLED = """home subscriptions account_circle search airplay notifications more_vert arrow_back close thumb_up
 thumb_down share file_download playlist_add watch_later history playlist_play settings play_arrow pause skip_next
 skip_previous replay_10 forward_10 fullscreen fullscreen_exit closed_caption expand_more expand_less
-keyboard_arrow_down check tune sort flag delete north_west speed hd language timer repeat info brightness_4
+keyboard_arrow_down check tune flag delete north_west speed hd language timer repeat info brightness_4
 translate add playlist_add_check queue_music video_library thumb_up_off_alt thumb_down_off_alt closed_caption_off
 bookmark bookmark_border visibility send content_copy link open_in_new mic refresh cloud_download offline_pin
 download_done shuffle play_circle verified notifications_none whatshot explore wifi volume_up sync clear_all

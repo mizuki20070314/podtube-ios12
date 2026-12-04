@@ -19,7 +19,8 @@ private final class ShortActionView: UIControl {
     private let icon = UIImageView()
     private let caption = UILabel()
 
-    init(title: String) {
+    /// Every item shows its icon from the start; the like and dislike items change theirs later with setIcon.
+    init(title: String, iconName: String) {
         super.init(frame: .zero)
         disc.backgroundColor = UIColor(white: 0, alpha: 0.4)
         disc.layer.cornerRadius = ShortActionView.discSize / 2
@@ -36,6 +37,7 @@ private final class ShortActionView: UIControl {
         addSubviews([disc, icon, caption])
         isAccessibilityElement = true
         accessibilityLabel = title
+        setIcon(iconName, active: false)
     }
 
     required init?(coder aDecoder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -98,10 +100,10 @@ final class ShortCell: UICollectionViewCell {
     private let channelLabel = UILabel()
     private let subscribeButton = ShortSubscribeButton()
     private let titleLabel = UILabel()
-    private let likeAction = ShortActionView(title: L10n.t("video.like"))
-    private let dislikeAction = ShortActionView(title: L10n.t("video.dislike"))
-    private let commentAction = ShortActionView(title: L10n.t("video.comments"))
-    private let shareAction = ShortActionView(title: L10n.t("video.share"))
+    private let likeAction = ShortActionView(title: L10n.t("video.like"), iconName: "thumb_up_outline")
+    private let dislikeAction = ShortActionView(title: L10n.t("video.dislike"), iconName: "thumb_down_outline")
+    private let commentAction = ShortActionView(title: L10n.t("video.comments"), iconName: "comment_outline")
+    private let shareAction = ShortActionView(title: L10n.t("video.share"), iconName: "share_outline")
     /// The channel's picture as a rounded square at the foot of the column (the "sound" button of the YouTube app).
     private let soundButton = UIControl()
     private let soundImage = UIImageView()
