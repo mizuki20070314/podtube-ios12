@@ -672,13 +672,19 @@ final class StateView: UIView {
 
     deinit { NotificationCenter.default.removeObserver(self) }
 
+    /// Drawn over a video (the Shorts player): light text and a light button, whatever the theme.
+    var onVideo = false {
+        didSet { applyTheme() }
+    }
+
     @objc private func applyTheme() {
-        icon.tintColor = Theme.secondaryText
-        titleLabel.textColor = Theme.text
-        detailLabel.textColor = Theme.secondaryText
-        spinner.color = Theme.secondaryText
-        button.backgroundColor = Theme.chipSelectedBackground
-        button.setTitleColor(Theme.chipSelectedText, for: .normal)
+        let secondary = onVideo ? UIColor(white: 1, alpha: 0.7) : Theme.secondaryText
+        icon.tintColor = secondary
+        titleLabel.textColor = onVideo ? UIColor.white : Theme.text
+        detailLabel.textColor = secondary
+        spinner.color = secondary
+        button.backgroundColor = onVideo ? UIColor.white : Theme.chipSelectedBackground
+        button.setTitleColor(onVideo ? UIColor.black : Theme.chipSelectedText, for: .normal)
     }
 
     @objc private func tapped() { onAction?() }

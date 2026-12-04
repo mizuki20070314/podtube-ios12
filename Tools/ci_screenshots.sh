@@ -69,6 +69,7 @@ shot 07c_livechat 30 -pt-theme dark -route "watchlive:ニュース;wait:6;livech
 shot 08_channel 14 -pt-theme dark -route "channel:UCuAXFkgsw1L7xaCfnd5JJOw"
 shot 09_playlist 14 -pt-theme dark -route "playlist:PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI"
 shot 10_shorts 22 -pt-theme dark -route "tab:1"
+shot 10b_shorts_from_home 22 -pt-theme dark -route "shorts:$VID"
 shot 11_subs 6 -pt-theme dark -route "tab:2"
 shot 12_library 6 -pt-theme dark -route "tab:3"
 shot 13_settings 6 -pt-theme dark -route "settings"

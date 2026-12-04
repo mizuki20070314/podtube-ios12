@@ -160,8 +160,16 @@ final class RootViewController: UIViewController, UINavigationControllerDelegate
     func openShorts(videos: [VideoItem], index: Int) {
         minimizeWatchIfNeeded()
         PlayerManager.shared.pause()
-        selectTab(1)
-        shorts.open(videos: videos, startIndex: index)
+        if selectedIndex == 1 {
+            selectTab(1)
+            shorts.open(videos: videos, startIndex: index)
+        } else {
+            // from another screen the player comes on top of it, with a back arrow (the Shorts tab is left as it is)
+            let vc = ShortsViewController()
+            vc.showsBackButton = true
+            vc.open(videos: videos, startIndex: index)
+            pushOnCurrentTab(vc)
+        }
     }
 
     func debugOpenComments() { watch.openComments() }
