@@ -189,8 +189,8 @@ extension InnerTube {
 
 /// Reports what is played in the app to YouTube, one play at a time: the playback ping when the video starts, and the
 /// watch-time ping when it ends (or is replaced by another one). Best effort: after three refusals in a row (answers of
-/// YouTube that are not OK; a play without network, e.g. of a download, does not count) it stops for ten minutes, and
-/// the history screens still show the plays of this app from the device's own history (HistoryMerge).
+/// YouTube that are not OK; a play without network, e.g. of a download, does not count) it stops for ten minutes.
+/// The history screens show only what the account lists, so a play that is not recorded is missing from them.
 /// Safe to call from any thread.
 final class PlayHistoryReporter {
     static let shared = PlayHistoryReporter()

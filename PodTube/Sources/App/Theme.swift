@@ -5,6 +5,8 @@ extension Notification.Name {
     static let settingsChanged = Notification.Name("PodTubeSettingsChanged")
     static let storeChanged = Notification.Name("PodTubeStoreChanged")
     static let miniPlayerChanged = Notification.Name("PodTubeMiniPlayerChanged")
+    /// The player was minimized or closed: the account's history lists under it may now show a play made in this app.
+    static let playerClosedOrMinimized = Notification.Name("PodTubePlayerClosedOrMinimized")
 }
 
 /// App-wide colours and fonts. iOS 12 has no system dark mode, so the theme is chosen in Settings.

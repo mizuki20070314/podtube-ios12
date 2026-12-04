@@ -98,8 +98,8 @@ final class AccountListViewController: FeedViewController {
     }
 
     private let kind: Kind
-    /// Ids of the rows that come from this app's own history (shown in front of the account's, see HistoryMerge).
-    private var localIds = Set<String>()
+    /// True while the first page is on its way: a reload that is asked for meanwhile is not sent again.
+    private var firstPageInFlight = false
 
     override var showsChannelAvatars: Bool { return kind == .history }
 
@@ -126,11 +126,36 @@ final class AccountListViewController: FeedViewController {
         case .playlists: title = L10n.t("library.playlists")
         }
         NotificationCenter.default.addObserver(self, selector: #selector(accountChanged), name: .accountChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(playerClosedOrMinimized), name: .playerClosedOrMinimized, object: nil)
         reload()
     }
 
     @objc private func accountChanged() {
         clearList()
+        reload()
+    }
+
+    /// The history is the account's own list, so it is asked for again when it comes back on screen (after a tab or a
+    /// pushed screen) and once the player is minimized or closed: a play of this app is listed there a little later.
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        reloadHistory()
+    }
+
+    @objc private func playerClosedOrMinimized() {
+        guard view.window != nil else { return } // a list out of sight is asked for when it appears
+        reloadHistory()
+        // a play is listed about 10 s after it starts (see README): the list is asked for once more 15 s later as well
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15.0) { [weak self] in
+            guard let self = self, self.view.window != nil else { return }
+            self.reloadHistory()
+        }
+    }
+
+    private func reloadHistory() {
+        guard kind == .history, Account.shared.isSignedIn, !firstPageInFlight else { return }
+        // a list scrolled down keeps its place (a reload starts again from the first page; pull to refresh still works)
+        guard tableView.contentOffset.y <= -tableView.contentInset.top + 1 else { return }
         reload()
     }
 
@@ -140,28 +165,15 @@ final class AccountListViewController: FeedViewController {
             done(.failure(InnerTubeError.api(401, L10n.t("account.signInRequired"))))
             return
         }
-        // history: what was played in this app and the account does not list goes in front
-        let local = kind == .history ? HistoryMerge.recent() : []
+        firstPageInFlight = true
         InnerTube.shared.accountBrowse(kind.browseId) { [weak self] r in
+            DispatchQueue.main.async { self?.firstPageInFlight = false }
             if case .failure(let e) = r, let ie = e as? InnerTubeError, case .authRequired = ie {
                 done(.failure(InnerTubeError.api(401, L10n.t("account.signInRequired"))))
                 return
             }
-            if local.isEmpty {
-                done(r)
-                return
-            }
-            var page = FeedPage()
-            if case .success(let p) = r { page = p } // offline: the plays of this app alone
-            page.items = HistoryMerge.merge(local: local, account: page.items)
-            DispatchQueue.main.async { self?.localIds = Set(local.map { $0.id }) }
-            done(.success(page))
+            done(r)
         }
-    }
-
-    /// A video was just played in this app: it joins the history list.
-    override func storeChanged() {
-        if kind == .history && isViewLoaded && Account.shared.isSignedIn { reload() }
     }
 
     override func play(_ video: VideoItem) {
@@ -181,12 +193,6 @@ final class AccountListViewController: FeedViewController {
         case .liked:
             return [SheetAction(title: L10n.t("video.unlike"), icon: "delete") { [weak self] in
                 Account.shared.setLike(video, .none)
-                self?.removeVideo(id: video.id)
-            }]
-        case .history:
-            guard localIds.contains(video.id) else { return [] }
-            return [SheetAction(title: L10n.t("video.notInterested"), icon: "delete") { [weak self] in
-                Store.shared.removeHistory(video.id)
                 self?.removeVideo(id: video.id)
             }]
         default:

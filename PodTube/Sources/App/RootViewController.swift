@@ -47,7 +47,10 @@ final class RootViewController: UIViewController, UINavigationControllerDelegate
         watch.didMove(toParent: self)
         watch.view.isHidden = true
         watch.onProgress = { [weak self] _ in self?.watchProgressChanged() }
-        watch.onClose = { [weak self] in self?.watchProgressChanged() }
+        watch.onClose = { [weak self] in
+            self?.watchProgressChanged()
+            NotificationCenter.default.post(name: .playerClosedOrMinimized, object: nil)
+        }
         watch.onRequestLandscape = { [weak self] on in self?.setLandscape(on) }
 
         NotificationCenter.default.addObserver(self, selector: #selector(themeChanged), name: .themeChanged, object: nil)
@@ -194,6 +197,8 @@ final class RootViewController: UIViewController, UINavigationControllerDelegate
         UIViewController.attemptRotationToDeviceOrientation()
         setNeedsStatusBarAppearanceUpdate()
         NotificationCenter.default.post(name: .miniPlayerChanged, object: nil)
+        // minimized (a close is posted from watch.onClose): the lists under the mini player are shown again
+        if watch.progress > 0.5 { NotificationCenter.default.post(name: .playerClosedOrMinimized, object: nil) }
     }
 
     // MARK: Orientation / status bar

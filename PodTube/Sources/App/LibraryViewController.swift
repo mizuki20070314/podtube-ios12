@@ -362,7 +362,10 @@ final class LibraryViewController: UIViewController, HidesNavigationBar, Scrolls
     /// First page of the signed-in account's history, the list the full history screen starts from; the first shelf
     /// is made of it (kept between visits to avoid flicker).
     private var accountHistory: [FeedItem] = []
-    private var accountHistoryLoaded = Date.distantPast
+    /// True while the first page is on its way (a new one is then not asked for).
+    private var accountHistoryFetching = false
+    /// Changes with the account: a page that comes back for an earlier account is dropped.
+    private var accountHistoryGeneration = 0
 
     private var signedIn: Bool { return Account.shared.isSignedIn }
 
@@ -388,6 +391,7 @@ final class LibraryViewController: UIViewController, HidesNavigationBar, Scrolls
         bar.addSubviews([titleLabel, searchButton, settingsButton, divider])
         applyTheme()
         NotificationCenter.default.addObserver(self, selector: #selector(accountChanged), name: .accountChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(playerClosedOrMinimized), name: .playerClosedOrMinimized, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: .accountProfileChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: .storeChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: .downloadsChanged, object: nil)
@@ -416,8 +420,9 @@ final class LibraryViewController: UIViewController, HidesNavigationBar, Scrolls
     }
 
     @objc private func accountChanged() {
+        accountHistoryGeneration += 1
+        accountHistoryFetching = false
         accountHistory = []
-        accountHistoryLoaded = .distantPast
         refresh()
         loadAccountHistory()
     }
@@ -427,13 +432,27 @@ final class LibraryViewController: UIViewController, HidesNavigationBar, Scrolls
         loadAccountHistory()
     }
 
+    /// The player was minimized or closed: the shelf is asked for again, and once more after 15 s, because a play of
+    /// this app is listed in the account's history about 10 s after it starts (see README).
+    @objc private func playerClosedOrMinimized() {
+        guard isViewLoaded, view.window != nil else { return }
+        loadAccountHistory()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15.0) { [weak self] in
+            guard let self = self, self.isViewLoaded, self.view.window != nil else { return }
+            self.loadAccountHistory()
+        }
+    }
+
+    /// Asks the account for its history, unless a request is already on its way.
     private func loadAccountHistory() {
-        guard signedIn, Date().timeIntervalSince(accountHistoryLoaded) > 120 else { return }
-        accountHistoryLoaded = Date()
+        guard signedIn, !accountHistoryFetching else { return }
+        accountHistoryFetching = true
+        let generation = accountHistoryGeneration
         InnerTube.shared.accountBrowse("FEhistory") { [weak self] r in
-            guard case .success(let page) = r else { return }
             DispatchQueue.main.async {
-                guard let self = self, self.signedIn else { return }
+                guard let self = self, generation == self.accountHistoryGeneration else { return }
+                self.accountHistoryFetching = false
+                guard case .success(let page) = r, self.signedIn else { return }
                 self.accountHistory = page.items
                 self.table.reloadData()
             }
@@ -538,7 +557,11 @@ final class LibraryViewController: UIViewController, HidesNavigationBar, Scrolls
     // MARK: Table
 
     private var shelfVideos: [VideoItem] {
-        if signedIn { return HistoryMerge.shelf(local: HistoryMerge.recent(), account: accountHistory, limit: 12) }
+        if signedIn {
+            var page = FeedPage()
+            page.items = accountHistory
+            return Array(page.videos.prefix(12))
+        }
         return Array(Store.shared.history.prefix(12)).map { $0.video }
     }
 
