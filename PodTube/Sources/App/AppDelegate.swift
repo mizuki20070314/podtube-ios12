@@ -93,6 +93,11 @@ enum DebugRoutes {
         case "search": Router.shared.openSearch(query: arg)
         case "suggest": Router.shared.push(SearchViewController(prefill: arg))
         case "watch": Router.shared.play(VideoItem(id: arg))
+        case "shorts":
+            // a Short opened from another screen (as the home shelf does): the player comes on top, with a back arrow
+            var v = VideoItem(id: arg)
+            v.isShort = true
+            Router.shared.openShorts([v], index: 0)
         case "channel": Router.shared.openChannel(id: arg)
         case "playlist": Router.shared.openPlaylist(id: arg)
         case "settings": Router.shared.openSettings()

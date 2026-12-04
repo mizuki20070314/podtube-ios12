@@ -26,7 +26,7 @@ swap_vert screen_rotation volume_off format_list_bulleted play_arrow audiotrack 
 """.split()
 
 OUTLINED = """home subscriptions account_circle notifications thumb_up thumb_down share watch_later settings history
-bookmark_border playlist_add file_download flag video_library closed_caption info delete music_note
+bookmark_border playlist_add file_download flag video_library closed_caption info delete music_note comment
 """.split()
 
 

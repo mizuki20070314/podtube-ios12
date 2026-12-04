@@ -41,6 +41,9 @@ enum L10n {
         "common.all": ("すべて", "All"),
         "common.create": ("作成", "Create"),
         "common.name": ("名前", "Name"),
+        "common.back": ("戻る", "Back"),
+        "common.search": ("検索", "Search"),
+        "common.options": ("その他の操作", "More options"),
 
         // home chips
         "chip.all": ("すべて", "All"),
