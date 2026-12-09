@@ -38,6 +38,12 @@ enum SignatureTimestamp {
         return max(stored, configured, builtIn)
     }
 
+    /// Keeps the largest value seen: the current one only ever grows.
+    static func remember(_ value: Int) {
+        let d = UserDefaults.standard
+        if value > d.integer(forKey: valueKey) { d.set(value, forKey: valueKey) }
+    }
+
     /// Reads the current value from the watch page (about 1.3 MB, so only after a refusal, and at most every 6 hours).
     static func refresh(_ done: @escaping (Int?) -> Void) {
         let defaults = UserDefaults.standard

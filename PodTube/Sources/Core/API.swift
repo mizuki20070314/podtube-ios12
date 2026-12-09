@@ -174,21 +174,43 @@ extension InnerTube {
         var firstError: Error?
         var fallback: PlaybackInfo?
 
+        /// The anonymous clients gave nothing: retry after a bot check, or report the first error.
+        func finish() {
+            if attempt < 2, let e = firstError as? InnerTubeError, case .botCheck = e {
+                refreshVisitor {
+                    DispatchQueue.global().asyncAfter(deadline: .now() + 1.2) {
+                        self.runPlaybackChain(videoId: videoId, attempt: attempt + 1, done: done)
+                    }
+                }
+                return
+            }
+            done(.failure(firstError ?? InnerTubeError.unplayable("No playable stream")))
+        }
+
         func step(_ index: Int) {
             if index >= chain.count {
                 if let f = fallback {
                     done(.success(f))
                     return
                 }
-                if attempt < 2, let e = firstError as? InnerTubeError, case .botCheck = e {
-                    refreshVisitor {
-                        DispatchQueue.global().asyncAfter(deadline: .now() + 1.2) {
-                            self.runPlaybackChain(videoId: videoId, attempt: attempt + 1, done: done)
+                // members-only (and other videos the anonymous clients may not play): ask as the signed-in account
+                // once; YouTube answers it only when the account may watch the video (e.g. is a member).
+                if attempt == 0 && canPlayAsAccount {
+                    accountPlayback(videoId: videoId) { r in
+                        switch r {
+                        case .success(let info):
+                            done(.success(info))
+                        case .failure(let accountError):
+                            if let e = accountError as? InnerTubeError, case .unplayable = e {
+                                done(.failure(accountError)) // YouTube's own reason, e.g. "join this channel"
+                            } else {
+                                finish()
+                            }
                         }
                     }
                     return
                 }
-                done(.failure(firstError ?? InnerTubeError.unplayable("No playable stream")))
+                finish()
                 return
             }
             post("player", body: playerBody(videoId), profile: chain[index]) { r in

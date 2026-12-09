@@ -743,7 +743,8 @@ enum Parse {
 
     // MARK: - Player
 
-    static func playback(_ root: JSON, videoId: String) throws -> PlaybackInfo {
+    /// `streamURL` gives the URL of a format (default: its plain `url`; the signed-in TV path passes deciphered URLs).
+    static func playback(_ root: JSON, videoId: String, streamURL: (JSON) -> String? = { $0["url"].string }) throws -> PlaybackInfo {
         var info = PlaybackInfo(videoId: videoId)
         let vd = root["videoDetails"]
         info.title = vd["title"].stringValue
@@ -771,7 +772,7 @@ enum Parse {
         var bestMuxed = 0
         for f in sd["formats"].array {
             let mime = f["mimeType"].stringValue
-            guard mime.contains("video/mp4"), mime.contains("avc1"), let u = f["url"].string else { continue }
+            guard mime.contains("video/mp4"), mime.contains("avc1"), let u = streamURL(f) else { continue }
             let h = f["height"].int ?? 0
             if h >= bestMuxed { bestMuxed = h; info.progressiveURL = URL(string: u) }
         }
@@ -793,7 +794,7 @@ enum Parse {
         var otherTracksAudio: [AdaptiveFormat] = []
         for f in sd["adaptiveFormats"].array {
             let mime = f["mimeType"].stringValue
-            guard let u = f["url"].string else { continue }
+            guard let u = streamURL(f) else { continue }
             let length = Int64(f["contentLength"].stringValue) ?? 0
             if mime.contains("video/mp4") && mime.contains("avc1") {
                 let h = f["height"].int ?? 0
